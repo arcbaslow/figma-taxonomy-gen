@@ -42,10 +42,12 @@ def build_server():
         cache_ttl: float = 300,
         offline: bool = False,
         no_cache: bool = False,
+        version: str | None = None,
     ) -> dict[str, Any]:
         """Extract an Amplitude taxonomy from a Figma file.
 
         Args:
+            version: Optional exact saved Figma version ID for remote sources.
             figma_url_or_path: Figma file URL, file key, or path to a local JSON fixture.
             config_path: Optional path to a taxonomy.config.yaml.
             page: Optional page name to restrict extraction to.
@@ -53,7 +55,7 @@ def build_server():
         Returns:
             {"count": int, "events": [ {event_name, category, description, ...} ]}
         """
-        return extract_taxonomy_tool(figma_url_or_path, config_path, page, explain=explain, cache_ttl=cache_ttl, offline=offline, no_cache=no_cache)
+        return extract_taxonomy_tool(figma_url_or_path, config_path, page, explain=explain, cache_ttl=cache_ttl, offline=offline, no_cache=no_cache, version=version)
 
     @mcp.tool()
     def validate_taxonomy(
@@ -63,11 +65,13 @@ def build_server():
         cache_ttl: float = 0,
         offline: bool = False,
         no_cache: bool = False,
+        version: str | None = None,
     ) -> dict[str, Any]:
         """Diff a stored taxonomy JSON against the current Figma file.
 
         Args:
             taxonomy_json: Parsed taxonomy JSON (must contain an "events" key).
+            version: Optional exact saved Figma version ID for remote sources.
             figma_url_or_path: Figma URL or path to local fixture.
             config_path: Optional path to a taxonomy.config.yaml.
 
@@ -75,7 +79,7 @@ def build_server():
             {"is_clean": bool, "added": [...], "removed": [...], "renamed": [...],
              "property_changes": [...]}
         """
-        return validate_taxonomy_tool(taxonomy_json, figma_url_or_path, config_path, cache_ttl=cache_ttl, offline=offline, no_cache=no_cache)
+        return validate_taxonomy_tool(taxonomy_json, figma_url_or_path, config_path, cache_ttl=cache_ttl, offline=offline, no_cache=no_cache, version=version)
 
     @mcp.tool()
     def export_taxonomy(

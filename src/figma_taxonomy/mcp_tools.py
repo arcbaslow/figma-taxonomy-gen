@@ -41,6 +41,8 @@ def _load_figma_source(figma_url_or_path: str, **fetch_options: Any) -> dict:
     """Figma URL → API fetch; local path → fixture load."""
     candidate = Path(figma_url_or_path)
     if candidate.exists() and candidate.is_file():
+        if fetch_options.get("version") is not None:
+            raise ValueError("version requires a remote Figma source.")
         return load_fixture(candidate)
     return fetch_file(figma_url_or_path, **fetch_options)
 
@@ -103,12 +105,14 @@ def extract_taxonomy_tool(
     config_path: str | None = None,
     page: str | None = None,
     *, cache_ttl: float = 300, offline: bool = False, no_cache: bool = False,
+    version: str | None = None,
     explain: bool = False,
 ) -> dict[str, Any]:
     """Extract a taxonomy from a Figma file or local fixture."""
     config = _load_config(config_path)
-    figma_file = _load_figma_source(figma_url_or_path, cache_ttl=cache_ttl, offline=offline, no_cache=no_cache)
+    figma_file = _load_figma_source(figma_url_or_path, cache_ttl=cache_ttl, offline=offline, no_cache=no_cache, version=version)
 
+    source_version = figma_file.get("version")
     if page:
         config.figma.exclude_pages = []
         figma_file = _filter_to_page(figma_file, page)
@@ -120,6 +124,8 @@ def extract_taxonomy_tool(
         "count": len(events),
         "events": [_event_to_dict(e) for e in events],
     }
+    if source_version is not None:
+        result["figma_version"] = source_version
     if explain:
         result["explanation"] = explain_detection(figma_file, config, events)
     return result
@@ -130,10 +136,11 @@ def validate_taxonomy_tool(
     figma_url_or_path: str,
     config_path: str | None = None,
     *, cache_ttl: float = 0, offline: bool = False, no_cache: bool = False,
+    version: str | None = None,
 ) -> dict[str, Any]:
     """Diff a stored taxonomy against the current Figma file."""
     config = _load_config(config_path)
-    figma_file = _load_figma_source(figma_url_or_path, cache_ttl=cache_ttl, offline=offline, no_cache=no_cache)
+    figma_file = _load_figma_source(figma_url_or_path, cache_ttl=cache_ttl, offline=offline, no_cache=no_cache, version=version)
 
     elements = extract_elements(figma_file, config)
     current_events = generate_taxonomy(elements, config, screens=extract_screens(figma_file, config))
@@ -142,6 +149,7 @@ def validate_taxonomy_tool(
     report = diff_taxonomies(existing, current_events)
 
     return {
+        **({"figma_version": figma_file["version"]} if figma_file.get("version") is not None else {}),
         "is_clean": report.is_clean(),
         "added": [_event_to_dict(e) for e in report.added],
         "removed": list(report.removed),
