@@ -78,6 +78,16 @@ The token needs `file_content:read` and access to the file. Branch URLs select t
 branch. Extraction reuses cached data for up to five minutes (`--cache-ttl 300`);
 validation defaults to fresh data (`--cache-ttl 0`). `--offline` explicitly uses an
 existing local cache of any age without credentials or network requests.
+For a saved handoff, pass the Figma version ID explicitly with
+`extract FILE_KEY --figma-version VERSION_ID` or
+`validate taxonomy.json --figma FILE_KEY --figma-version VERSION_ID`.
+The MCP extraction and validation tools accept the same ID as `version`.
+A shared design link alone selects the current file or branch. To work locally,
+save the JSON response from `GET /v1/files/FILE_KEY?version=VERSION_ID` and
+pass its path with `--fixture` or as the MCP source. Exact cached revisions can
+be reused at any age. CLI JSON exports and MCP results include `figma_version`
+when the source supplies it.
+
 For online access, `FIGMA_TOKEN_TYPE` selects `pat` (default), `plan`, or `oauth`
 for the token supplied in `FIGMA_TOKEN`. For managed browser login and automatic
 refresh, install the `oauth` extra and run `figma-taxonomy auth login` with your

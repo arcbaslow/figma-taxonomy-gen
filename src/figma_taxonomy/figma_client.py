@@ -11,7 +11,7 @@ import tempfile
 import time
 import warnings
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 import httpx
 
@@ -77,13 +77,16 @@ def _check_response(response: httpx.Response) -> None:
         raise RuntimeError(f"Figma request failed with HTTP {response.status_code}; retry later or check the file key.") from exc
 
 
-def _cache_path(file_key: str, version: str) -> Path:
+def _cache_path(file_key: str, version: str, *, index: bool = False) -> Path:
     key = hashlib.sha256(f"{file_key}:{version}".encode()).hexdigest()[:16]
-    return CACHE_DIR / f"{file_key}_{key}.json"
+    # Preserve the existing latest index path even if an opaque version ID
+    # happens to equal its historical cache key.
+    suffix = ".revision.json" if version == "latest-v2" and not index else ".json"
+    return CACHE_DIR / f"{file_key}_{key}{suffix}"
 
 
-def _read_cache(file_key: str, version: str) -> dict | None:
-    path = _cache_path(file_key, version)
+def _read_cache(file_key: str, version: str, *, index: bool = False) -> dict | None:
+    path = _cache_path(file_key, version, index=index)
     try:
         with open(path, encoding="utf-8") as f:
             return json.load(f)
@@ -103,14 +106,15 @@ def _atomic_json(path: Path, data: dict) -> None:
             temp_path.unlink(missing_ok=True)
 
 
-def _write_cache(file_key: str, version: str, data: dict) -> None:
+def _write_cache(file_key: str, version: str, data: dict, *, latest: bool) -> None:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     _atomic_json(_cache_path(file_key, version), data)
-    _atomic_json(_cache_path(file_key, "latest-v2"), {"version": version, "fetched_at": time.time()})
+    if latest:
+        _atomic_json(_cache_path(file_key, "latest-v2", index=True), {"version": version, "fetched_at": time.time()})
 
 
 def _cached_file(file_key: str, cache_ttl: float, offline: bool) -> dict | None:
-    index = _read_cache(file_key, "latest-v2")
+    index = _read_cache(file_key, "latest-v2", index=True)
     if not isinstance(index, dict) or not isinstance(index.get("version"), str):
         return None
     stamp = index.get("fetched_at")
@@ -153,11 +157,13 @@ def _get_with_retries(client: httpx.Client, url: str, headers: dict) -> httpx.Re
 
 def fetch_file(
     url_or_key: str, no_cache: bool = False, *, cache_ttl: float = 300, offline: bool = False,
+    version: str | None = None,
 ) -> dict:
     """Fetch a Figma file tree.
 
     Args:
         url_or_key: Figma file URL or raw file key
+        version: Exact saved version ID. Immutable revisions can be reused at any age.
         no_cache: If True, disable cache reads and writes.
         cache_ttl: Maximum cached age in seconds; zero always fetches fresh data.
         offline: Use any valid indexed cache without credentials or requests.
@@ -166,24 +172,35 @@ def fetch_file(
         Parsed JSON response from Figma GET /v1/files/:key
     """
     file_key = _parse_file_key(url_or_key)
+    if version is not None and not version.strip():
+        raise ValueError("Provide a non-empty Figma version ID.")
     if no_cache and offline:
         raise ValueError("offline and no_cache cannot be combined.")
     if not isinstance(cache_ttl, (int, float)) or not math.isfinite(cache_ttl) or cache_ttl < 0:
         raise ValueError("cache_ttl must be a finite non-negative number of seconds.")
     if not no_cache:
-        cached = _cached_file(file_key, cache_ttl, offline)
+        if version is None:
+            cached = _cached_file(file_key, cache_ttl, offline)
+        else:
+            cached = _read_cache(file_key, version)
+            if not (isinstance(cached, dict) and isinstance(cached.get("document"), dict)
+                    and cached.get("version") == version):
+                cached = None
         if cached is not None:
             return cached
     if offline:
         raise RuntimeError("No valid offline cache for this file; fetch it online first or use a fixture.")
     headers = _auth_headers()
 
+    url = f"{FIGMA_API_BASE}/files/{file_key}"
+    if version is not None:
+        url += "?" + urlencode({"version": version})
     with httpx.Client(timeout=60.0) as client:
-        resp = _get_with_retries(client, f"{FIGMA_API_BASE}/files/{file_key}", headers)
+        resp = _get_with_retries(client, url, headers)
         if resp.status_code == 401 and os.environ.get("FIGMA_TOKEN_TYPE", "pat").lower() == "oauth" and not os.environ.get("FIGMA_TOKEN"):
             from figma_taxonomy.oauth import access_token
             refreshed = access_token(force_refresh=True, rejected_token=headers["Authorization"][7:])
-            resp = _get_with_retries(client, f"{FIGMA_API_BASE}/files/{file_key}", {"Authorization": f"Bearer {refreshed}"})
+            resp = _get_with_retries(client, url, {"Authorization": f"Bearer {refreshed}"})
         _check_response(resp)
         try:
             data = resp.json()
@@ -192,10 +209,11 @@ def fetch_file(
     if not isinstance(data, dict) or not isinstance(data.get("document"), dict):
         raise RuntimeError("Figma response has no valid document; no cache was written.")
 
-    version = data.get("version", "unknown")
+    if version is not None and data.get("version") != version:
+        raise RuntimeError("Figma did not return the requested version; check the version ID.")
     if not no_cache:
         try:
-            _write_cache(file_key, str(version), data)
+            _write_cache(file_key, str(data.get("version", "unknown")), data, latest=version is None)
         except OSError:
             warnings.warn("Figma response loaded but cache could not be written; check directory permissions.", stacklevel=2)
 

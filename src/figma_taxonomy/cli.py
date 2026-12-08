@@ -19,9 +19,9 @@ from figma_taxonomy.validate import diff_taxonomies, diff_taxonomy_dicts
 SUPPORTED_OUTPUT_FORMATS = ("excel", "csv", "json", "markdown", "amplitude-csv")
 
 
-def _fetch_file(url: str, no_cache: bool, cache_ttl: float, offline: bool) -> dict:
+def _fetch_file(url: str, no_cache: bool, cache_ttl: float, offline: bool, version: str | None) -> dict:
     try:
-        return fetch_file(url, no_cache=no_cache, cache_ttl=cache_ttl, offline=offline)
+        return fetch_file(url, no_cache=no_cache, cache_ttl=cache_ttl, offline=offline, version=version)
     except (ValueError, RuntimeError) as exc:
         raise click.ClickException(str(exc)) from exc
 
@@ -93,16 +93,19 @@ main.add_command(auth)
 )
 @click.option("--page", help="Extract only a specific page by name")
 @click.option("--explain", "explain_path", type=click.Path(path_type=Path, dir_okay=False), help="Write a JSON report of node decisions and generated events")
+@click.option("--figma-version", "version", help="Exact saved Figma version ID")
 @click.option("--no-cache", is_flag=True, help="Skip Figma API cache")
 @click.option("--cache-ttl", type=click.FloatRange(min=0), default=300, show_default=True, help="Maximum cached age in seconds")
 @click.option("--offline", is_flag=True, help="Use a previously cached Figma file without requests")
 @click.option("--ai", "use_ai", is_flag=True, help="Enrich events with Claude-suggested properties")
 @click.option("--yes", "-y", "assume_yes", is_flag=True, help="Skip cost-estimate confirmation prompt")
-def extract(figma_url, fixture, config_path, output_dir, formats, page, explain_path, no_cache, cache_ttl, offline, use_ai, assume_yes):
+def extract(figma_url, fixture, config_path, output_dir, formats, page, explain_path, no_cache, cache_ttl, offline, version, use_ai, assume_yes):
     """Extract taxonomy from a Figma file.
 
     Pass a Figma URL to fetch from the API, or use --fixture with a local JSON file.
     """
+    if fixture and version is not None:
+        raise click.UsageError("--figma-version requires a remote Figma source.")
     if not figma_url and not fixture:
         raise click.UsageError("Provide a Figma URL or use --fixture with a local JSON file.")
 
@@ -123,7 +126,11 @@ def extract(figma_url, fixture, config_path, output_dir, formats, page, explain_
         figma_file = load_fixture(fixture)
     else:
         click.echo(f"Fetching Figma file: {figma_url}")
-        figma_file = _fetch_file(figma_url, no_cache=no_cache, cache_ttl=cache_ttl, offline=offline)
+        figma_file = _fetch_file(figma_url, no_cache=no_cache, cache_ttl=cache_ttl, offline=offline, version=version)
+
+    source_version = figma_file.get("version")
+    if source_version is not None:
+        click.echo(f"Figma version: {source_version}")
 
     if page:
         config.figma.exclude_pages = []
@@ -184,7 +191,7 @@ def extract(figma_url, fixture, config_path, output_dir, formats, page, explain_
     if "json" in format_list:
         from figma_taxonomy.output.json_schema import write_json
         path = output_dir / "taxonomy.json"
-        write_json(events, config, path)
+        write_json(events, config, path, figma_version=source_version)
         click.echo(f"  JSON:     {path}")
 
     if "markdown" in format_list:
@@ -228,12 +235,15 @@ def _parse_formats(raw_formats: str | None, config_formats: list[str]) -> list[s
 @click.option("--figma", "figma_url", help="Figma file URL to validate against")
 @click.option("--fixture", type=click.Path(exists=True, path_type=Path), help="Local JSON fixture instead of Figma API")
 @click.option("--config", "-c", "config_path", type=click.Path(exists=True, path_type=Path), help="Path to taxonomy.config.yaml")
+@click.option("--figma-version", "version", help="Exact saved Figma version ID")
 @click.option("--no-cache", is_flag=True, help="Skip Figma API cache")
 @click.option("--cache-ttl", type=click.FloatRange(min=0), default=0, show_default=True, help="Maximum cached age; validation fetches fresh data by default")
 @click.option("--offline", is_flag=True, help="Validate against a previously cached Figma file")
 @click.option("--exit-code", is_flag=True, help="Exit non-zero if drift is detected (for CI)")
-def validate(taxonomy_path, figma_url, fixture, config_path, no_cache, cache_ttl, offline, exit_code):
+def validate(taxonomy_path, figma_url, fixture, config_path, no_cache, cache_ttl, offline, version, exit_code):
     """Check an existing taxonomy JSON for drift against the current Figma file."""
+    if fixture and version is not None:
+        raise click.UsageError("--figma-version requires a remote Figma source.")
     if not figma_url and not fixture:
         raise click.UsageError("Provide --figma URL or --fixture with a local JSON file.")
 
@@ -245,13 +255,15 @@ def validate(taxonomy_path, figma_url, fixture, config_path, no_cache, cache_ttl
     if fixture:
         figma_file = load_fixture(fixture)
     else:
-        figma_file = _fetch_file(figma_url, no_cache=no_cache, cache_ttl=cache_ttl, offline=offline)
+        figma_file = _fetch_file(figma_url, no_cache=no_cache, cache_ttl=cache_ttl, offline=offline, version=version)
 
     try:
         elements = extract_elements(figma_file, config)
         screens = extract_screens(figma_file, config)
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
+    if figma_file.get("version") is not None:
+        click.echo(f"Figma version: {figma_file['version']}")
     current_events = _generate_taxonomy(elements, config, screens)
 
     report = diff_taxonomies(existing_events, current_events)

@@ -13,12 +13,16 @@ def write_json(
     events: list[TaxonomyEvent],
     config: TaxonomyConfig,
     output_path: Path,
+    *, figma_version: str | None = None,
 ) -> None:
     schema = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": f"{config.app.name} Event Taxonomy",
         "events": {},
     }
+
+    if figma_version is not None:
+        schema["figma_version"] = figma_version
 
     for event in events:
         properties = {}
