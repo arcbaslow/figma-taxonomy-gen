@@ -118,6 +118,14 @@ Diff a stored taxonomy against the current Figma file.
 | `taxonomy_json`        | `dict`         | Parsed taxonomy JSON (must contain `events` key)  |
 | `figma_url_or_path`    | `str`          | Figma URL or path to local fixture                |
 | `config_path` (opt.)   | `str \| null`  | Path to a custom `taxonomy.config.yaml`           |
+| `page` (opt.) | `str` | Page name for legacy artifacts or confirmation of a recorded page |
+| `version` (opt.) | `str` | Saved revision to compare against (remote sources) |
+
+A page-scoped extract records `figma_page` with the name and available ID.
+JSON export and the Amplitude CSV companion preserve that scope and the source
+`figma_version`. Validation checks the latest revision by default. A missing
+recorded ID, ambiguous name, or conflicting selection raises an error.
+Unscoped artifacts use the whole file unless a page is supplied.
 
 Returns: `{"is_clean": bool, "added": [...], "removed": [...], "renamed": [...],
 "property_changes": [...], "source_changes": [...], "category_changes": [...]}`.
