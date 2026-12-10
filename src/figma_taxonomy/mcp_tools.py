@@ -14,6 +14,7 @@ from figma_taxonomy.config import TaxonomyConfig, load_config
 from figma_taxonomy.extractor import explain_detection, extract_elements, extract_screens
 from figma_taxonomy.figma_client import fetch_file, load_fixture
 from figma_taxonomy.models import TaxonomyEvent
+from figma_taxonomy.page_scope import select_page
 from figma_taxonomy.taxonomy_engine import generate_taxonomy
 from figma_taxonomy.validate import diff_taxonomies
 
@@ -51,18 +52,6 @@ def _load_config(config_path: str | None) -> TaxonomyConfig:
     if config_path:
         return load_config(Path(config_path))
     return load_config(None)
-
-
-def _filter_to_page(figma_file: dict, page_name: str) -> dict:
-    document = figma_file.get("document", figma_file)
-    matching = [
-        child for child in document.get("children", [])
-        if child.get("name") == page_name
-    ]
-    if not matching:
-        available = [child.get("name") for child in document.get("children", [])]
-        raise ValueError(f"Page '{page_name}' not found. Available: {available}")
-    return {"document": {"children": matching}}
 
 
 def _normalize_taxonomy(taxonomy_json: dict) -> dict:
@@ -113,9 +102,7 @@ def extract_taxonomy_tool(
     figma_file = _load_figma_source(figma_url_or_path, cache_ttl=cache_ttl, offline=offline, no_cache=no_cache, version=version)
 
     source_version = figma_file.get("version")
-    if page:
-        config.figma.exclude_pages = []
-        figma_file = _filter_to_page(figma_file, page)
+    figma_file, scope = select_page(figma_file, config, page)
 
     elements = extract_elements(figma_file, config)
     events = generate_taxonomy(elements, config, screens=extract_screens(figma_file, config))
@@ -126,6 +113,8 @@ def extract_taxonomy_tool(
     }
     if source_version is not None:
         result["figma_version"] = source_version
+    if scope is not None:
+        result["figma_page"] = scope
     if explain:
         result["explanation"] = explain_detection(figma_file, config, events)
     return result
@@ -136,12 +125,13 @@ def validate_taxonomy_tool(
     figma_url_or_path: str,
     config_path: str | None = None,
     *, cache_ttl: float = 0, offline: bool = False, no_cache: bool = False,
-    version: str | None = None,
+    version: str | None = None, page: str | None = None,
 ) -> dict[str, Any]:
     """Diff a stored taxonomy against the current Figma file."""
     config = _load_config(config_path)
     figma_file = _load_figma_source(figma_url_or_path, cache_ttl=cache_ttl, offline=offline, no_cache=no_cache, version=version)
 
+    figma_file, _ = select_page(figma_file, config, page, taxonomy_json)
     elements = extract_elements(figma_file, config)
     current_events = generate_taxonomy(elements, config, screens=extract_screens(figma_file, config))
 
@@ -184,7 +174,10 @@ def export_taxonomy_tool(
         )
         validate_stored_schema(taxonomy_json.get("events", {}))
         events = _hydrate_events(taxonomy_json.get("events", {}))
-        companion_path = write_amplitude_csv(events, TaxonomyConfig(), path)
+        companion_path = write_amplitude_csv(
+            events, TaxonomyConfig(), path, figma_version=taxonomy_json.get("figma_version"),
+            figma_page=taxonomy_json.get("figma_page"),
+        )
         return {
             "output_path": str(path), "format": fmt,
             "companion_path": str(companion_path), "notes": IMPORT_NOTES,

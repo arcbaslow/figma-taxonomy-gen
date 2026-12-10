@@ -84,7 +84,16 @@ figma-taxonomy validate <taxonomy.json> --fixture <path> [OPTIONS]
 | `--no-cache`       | `false` | Skip the Figma API cache                      |
 | `--cache-ttl SECONDS` | `0` | Maximum local cache age; fresh data by default |
 | `--offline`        | `false` | Validate using indexed cache without requests |
+| `--page NAME` | recorded scope | Select a page for legacy artifacts or confirm the recorded page |
+| `--figma-version ID` | latest | Compare against a specific saved revision |
 | `--exit-code`      | `false` | Exit non-zero when drift is detected (for CI) |
+
+Explicit page extraction records `figma_page` (name and ID when available) in both
+JSON outputs, alongside the source's `figma_version` when available. Validation
+resolves the recorded ID even after a rename. A missing ID, ambiguous selector,
+or conflicting explicit page fails. Legacy artifacts without a selector use the
+whole file with configured exclusions. An explicit selection overrides page
+exclusions on both commands. Supply the same detection and naming config to both.
 
 Reports:
 
