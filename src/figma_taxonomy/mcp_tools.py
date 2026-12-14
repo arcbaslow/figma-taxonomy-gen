@@ -146,6 +146,7 @@ def validate_taxonomy_tool(
         "renamed": [{"from": old, "to": new} for old, new in report.renamed],
         "property_changes": list(report.property_changes),
         "source_changes": list(report.source_changes),
+        "description_changes": list(report.description_changes),
         "category_changes": list(report.category_changes),
         "property_schema_changes": list(report.property_schema_changes),
     }

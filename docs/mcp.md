@@ -168,3 +168,6 @@ In Claude Desktop, you can now say things like:
 Claude calls the tools, gets structured data back, and can do further analysis on
 top (grouping, renaming suggestions, stakeholder summaries) without the tool
 needing to know about any of that.
+
+For matched events, `validate_taxonomy` returns a `description_changes` list with
+`event_name`, `from` and `to`. A description-only change sets `is_clean` to false.

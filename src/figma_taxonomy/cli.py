@@ -54,9 +54,9 @@ def _print_source_changes(changes: list[dict]) -> None:
                 click.echo(f"      - node {node}")
 
 
-def _print_category_changes(changes: list[dict]) -> None:
+def _print_metadata_changes(label: str, changes: list[dict]) -> None:
     if changes:
-        click.echo(f"\n  Category changes ({len(changes)}):")
+        click.echo(f"\n  {label} changes ({len(changes)}):")
         for change in changes:
             click.echo(f"    {change['event_name']}: {change['from']} -> {change['to']}")
 
@@ -287,7 +287,8 @@ def validate(taxonomy_path, figma_url, fixture, config_path, no_cache, cache_ttl
                 click.echo(f"      - {prop}")
 
     _print_source_changes(report.source_changes)
-    _print_category_changes(report.category_changes)
+    _print_metadata_changes("Category", report.category_changes)
+    _print_metadata_changes("Event description", report.description_changes)
     _print_schema_changes(report.property_schema_changes)
 
     if exit_code:
@@ -383,7 +384,8 @@ def diff_cmd(old_path, new_path, exit_code):
                 click.echo(f"      - {prop}")
 
     _print_source_changes(report.source_changes)
-    _print_category_changes(report.category_changes)
+    _print_metadata_changes("Category", report.category_changes)
+    _print_metadata_changes("Event description", report.description_changes)
     _print_schema_changes(report.property_schema_changes)
 
     if exit_code:

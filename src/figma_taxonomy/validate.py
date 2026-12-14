@@ -19,10 +19,11 @@ class ValidationReport:
     source_changes: list[dict] = field(default_factory=list)
     category_changes: list[dict] = field(default_factory=list)
     property_schema_changes: list[dict] = field(default_factory=list)
+    description_changes: list[dict] = field(default_factory=list)
 
     def is_clean(self) -> bool:
         return not (
-            self.added or self.removed or self.renamed or self.property_changes
+            self.description_changes or self.added or self.removed or self.renamed or self.property_changes
             or self.source_changes or self.category_changes or self.property_schema_changes
         )
 
@@ -92,6 +93,13 @@ def diff_taxonomies(
 
         if match_name != event.event_name:
             report.renamed.append((match_name, event.event_name))
+
+        old_description = match_body.get("description") or ""
+        new_description = event.description or ""
+        if old_description != new_description:
+            report.description_changes.append({
+                "event_name": event.event_name, "from": old_description, "to": new_description,
+            })
 
         old_category = match_body.get("category", "")
         if old_category != event.flow:
