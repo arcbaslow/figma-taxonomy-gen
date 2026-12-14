@@ -1,0 +1,34 @@
+{
+  "version": "old",
+  "document": {
+    "type": "DOCUMENT",
+    "children": [
+      {
+        "type": "CANVAS",
+        "id": "1:0",
+        "name": "Checkout",
+        "children": [
+          {
+            "type": "FRAME",
+            "id": "1:1",
+            "name": "Review Checkout",
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "CANVAS",
+        "id": "2:0",
+        "name": "Profile",
+        "children": [
+          {
+            "type": "FRAME",
+            "id": "2:1",
+            "name": "Review Profile",
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}

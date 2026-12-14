@@ -135,6 +135,7 @@ def validate_extraction_schema(events: list[dict]) -> None:
 
 def write_amplitude_csv(
     events: list[TaxonomyEvent], config: TaxonomyConfig, output_path: Path,
+    *, figma_version: str | None = None, figma_page: dict | None = None,
 ) -> Path:
     """Write the 33-column import and a sibling .json retaining schemas and IDs."""
     if output_path.suffix.lower() != ".csv":
@@ -142,7 +143,7 @@ def write_amplitude_csv(
     rows = build_import_rows(events)
     companion_path = output_path.with_suffix(".json")
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    write_json(events, config, companion_path)
+    write_json(events, config, companion_path, figma_version=figma_version, figma_page=figma_page)
     with output_path.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, fieldnames=IMPORT_HEADERS)
         writer.writeheader()

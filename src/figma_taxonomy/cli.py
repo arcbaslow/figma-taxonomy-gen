@@ -13,6 +13,7 @@ from figma_taxonomy.config import TaxonomyConfig, load_config
 from figma_taxonomy.extractor import explain_detection, extract_elements, extract_screens
 from figma_taxonomy.figma_client import fetch_file, load_fixture
 from figma_taxonomy.models import Screen, ScreenElement, TaxonomyEvent
+from figma_taxonomy.page_scope import select_page
 from figma_taxonomy.taxonomy_engine import generate_taxonomy
 from figma_taxonomy.validate import diff_taxonomies, diff_taxonomy_dicts
 
@@ -132,20 +133,9 @@ def extract(figma_url, fixture, config_path, output_dir, formats, page, explain_
     if source_version is not None:
         click.echo(f"Figma version: {source_version}")
 
-    if page:
-        config.figma.exclude_pages = []
-        document = figma_file.get("document", figma_file)
-        matching = [
-            child for child in document.get("children", [])
-            if child.get("name") == page
-        ]
-        if not matching:
-            available = [c.get("name") for c in document.get("children", [])]
-            raise click.ClickException(f"Page '{page}' not found. Available: {available}")
-        figma_file = {"document": {"children": matching}}
-
     click.echo("Extracting interactive elements...")
     try:
+        figma_file, scope = select_page(figma_file, config, page)
         elements = extract_elements(figma_file, config)
         screens = extract_screens(figma_file, config)
     except ValueError as exc:
@@ -183,7 +173,7 @@ def extract(figma_url, fixture, config_path, output_dir, formats, page, explain_
     if "amplitude-csv" in format_list:
         from figma_taxonomy.output.amplitude_data_csv import IMPORT_NOTES, write_amplitude_csv
         path = output_dir / "taxonomy.amplitude.csv"
-        companion_path = write_amplitude_csv(events, config, path)
+        companion_path = write_amplitude_csv(events, config, path, figma_version=source_version, figma_page=scope)
         click.echo(f"  Amplitude CSV: {path}")
         click.echo(f"  Companion:     {companion_path}")
         click.echo(f"  {IMPORT_NOTES}")
@@ -191,7 +181,7 @@ def extract(figma_url, fixture, config_path, output_dir, formats, page, explain_
     if "json" in format_list:
         from figma_taxonomy.output.json_schema import write_json
         path = output_dir / "taxonomy.json"
-        write_json(events, config, path, figma_version=source_version)
+        write_json(events, config, path, figma_version=source_version, figma_page=scope)
         click.echo(f"  JSON:     {path}")
 
     if "markdown" in format_list:
@@ -240,7 +230,8 @@ def _parse_formats(raw_formats: str | None, config_formats: list[str]) -> list[s
 @click.option("--cache-ttl", type=click.FloatRange(min=0), default=0, show_default=True, help="Maximum cached age; validation fetches fresh data by default")
 @click.option("--offline", is_flag=True, help="Validate against a previously cached Figma file")
 @click.option("--exit-code", is_flag=True, help="Exit non-zero if drift is detected (for CI)")
-def validate(taxonomy_path, figma_url, fixture, config_path, no_cache, cache_ttl, offline, version, exit_code):
+@click.option("--page", help="Page name for validating a legacy or scoped taxonomy")
+def validate(taxonomy_path, figma_url, fixture, config_path, no_cache, cache_ttl, offline, version, exit_code, page):
     """Check an existing taxonomy JSON for drift against the current Figma file."""
     if fixture and version is not None:
         raise click.UsageError("--figma-version requires a remote Figma source.")
@@ -258,6 +249,7 @@ def validate(taxonomy_path, figma_url, fixture, config_path, no_cache, cache_ttl
         figma_file = _fetch_file(figma_url, no_cache=no_cache, cache_ttl=cache_ttl, offline=offline, version=version)
 
     try:
+        figma_file, _ = select_page(figma_file, config, page, stored)
         elements = extract_elements(figma_file, config)
         screens = extract_screens(figma_file, config)
     except ValueError as exc:

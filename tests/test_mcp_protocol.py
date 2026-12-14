@@ -67,3 +67,43 @@ async def test_stdio_extract_export_validate_and_errors(tmp_path: Path) -> None:
                     "taxonomy_json": unnamed, "figma_url_or_path": str(unnamed_fixture),
                 }))
                 assert validated["is_clean"]
+
+
+@pytest.mark.asyncio
+async def test_scoped_exports_over_stdio(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    source = tmp_path / "file.json"
+    design = json.loads((root / "tests/fixtures/page_scope.json").read_text())
+    source.write_text(json.dumps(design))
+    params = StdioServerParameters(command=sys.executable, args=["-m", "figma_taxonomy.mcp_server"],
+                                   cwd=tmp_path, env={"PYTHONPATH": str(root / "src")})
+    async with stdio_client(params) as (reader, writer), ClientSession(reader, writer) as client:
+        await client.initialize()
+        args = {"figma_url_or_path": str(source)}
+        plan = _data(await client.call_tool("extract_taxonomy", {**args, "page": "Checkout"}))
+        for fmt, name in [("json", "plan.json"), ("amplitude-csv", "import.csv")]:
+            path = tmp_path / name
+            _data(await client.call_tool("export_taxonomy", {
+                "taxonomy_json": plan, "format": fmt, "output_path": str(path),
+            }))
+            stored = json.loads(path.with_suffix(".json").read_text())
+            assert stored["figma_version"] == "old"
+            assert stored["figma_page"] == {"name": "Checkout", "id": "1:0"}
+            validation = {**args, "taxonomy_json": stored}
+            assert _data(await client.call_tool("validate_taxonomy", validation))["is_clean"]
+        design["document"]["children"][1]["children"][0]["name"] = "Account"
+        source.write_text(json.dumps(design))
+        assert _data(await client.call_tool("validate_taxonomy", validation))["is_clean"]
+        conflict = await client.call_tool("validate_taxonomy", {**validation, "page": "Profile"})
+        assert conflict.is_error and "conflicts" in conflict.content[0].text
+        del stored["figma_page"]
+        assert _data(await client.call_tool("validate_taxonomy", {**validation, "page": "Checkout"}))["is_clean"]
+        assert not _data(await client.call_tool("validate_taxonomy", validation))["is_clean"]
+        design["document"]["children"][0]["children"][0]["name"] = "Changed"
+        source.write_text(json.dumps(design))
+        validation["taxonomy_json"] = plan
+        assert not _data(await client.call_tool("validate_taxonomy", validation))["is_clean"]
+        design["document"]["children"][0]["id"] = "replacement"
+        source.write_text(json.dumps(design))
+        missing = await client.call_tool("validate_taxonomy", validation)
+        assert missing.is_error and "not found by id" in missing.content[0].text
