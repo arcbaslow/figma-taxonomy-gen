@@ -42,6 +42,20 @@ async def test_stdio_extract_export_validate_and_errors(tmp_path: Path) -> None:
                 stored = json.loads(path.read_text(encoding="utf-8"))
                 validated = _data(await client.call_tool("validate_taxonomy", {"taxonomy_json": stored, "figma_url_or_path": fixture}))
                 assert validated["is_clean"]
+                name, body = next(iter(stored["events"].items()))
+                description = body["description"]
+                body["description"] = "Previous copy"
+                changed = _data(await client.call_tool("validate_taxonomy", {
+                    "taxonomy_json": stored, "figma_url_or_path": fixture,
+                }))
+                assert not changed["is_clean"]
+                assert changed["description_changes"] == [
+                    {"event_name": name, "from": "Previous copy", "to": description}
+                ]
+                assert all(not changed[key] for key in (
+                    "added", "removed", "renamed", "property_changes", "property_schema_changes",
+                    "category_changes", "source_changes",
+                ))
                 extracted["events"][0]["properties"][0]["type"] = "boolean"
                 changed = _data(await client.call_tool("validate_taxonomy", {"taxonomy_json": extracted, "figma_url_or_path": fixture}))
                 assert changed["property_schema_changes"] and not changed["is_clean"]

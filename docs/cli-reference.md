@@ -100,6 +100,7 @@ Reports:
 - **Added** - interactive elements in Figma with no matching event in the JSON
 - **Removed** - events in the JSON whose node no longer exists in Figma
 - **Renamed** - same node, different event name
+- **Event description changes** - previous and current text for a matched event. Missing, null and empty descriptions compare equally. Other text, including whitespace, compares exactly. Description drift alone returns 1 with `--exit-code`.
 - **Property changes** - added or removed properties on an existing event
 - **Property schema changes** - changed types, descriptions, enums or stored constraints
 - **Source changes** - added or removed Figma sources for a matched event
