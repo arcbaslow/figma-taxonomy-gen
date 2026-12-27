@@ -293,11 +293,10 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md), run the checks above, and include a min
 flowchart LR
   A["Figma design"] -- "figma-taxonomy-gen" --> B["Tracking plan"]
   B --> C["GTM container"]
-  C -- "gtm-diff" --> D["Reviewed<br/>container change"]
-  D --> E["Live site"]
-  E -- "pulsecheck" --> F["Recorded session"]
-  F -- "analysis skill" --> G["Coverage vs plan"]
-  B -.-> G
+  C --> D["Live site"]
+  D -- "pulsecheck" --> E["Recorded session"]
+  E -- "analysis skill" --> F["Coverage vs plan"]
+  B -.-> F
   classDef here fill:#fbe9f1,stroke:#db2777,color:#17202a
   class B here
 ```
@@ -313,7 +312,6 @@ Each tool works on its own inputs and runs without the others. The pulsecheck [a
 | [Google Analytics Agent](https://github.com/arcbaslow/google-analytics-agent) | GA4 data quality, funnels and property management. |
 | [Search Console Agent](https://github.com/arcbaslow/google-search-console-agent) | Search performance, indexing and page experience. |
 | [Meta Ads Agents](https://github.com/arcbaslow/meta-ads-agents) | Campaign performance, creative fatigue and event health. |
-| [GTM Diff](https://github.com/arcbaslow/gtm-diff) | Review the changes in your Google Tag Manager exports. |
 
 Maintained by [Good Labs](https://goodlabs.kz) - measurement implementation, tracking plans and analytics audits.
 
